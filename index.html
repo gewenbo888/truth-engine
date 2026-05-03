@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Truth Engine — A System to Evaluate Claims, Evidence & Belief | 真理引擎</title>
+<meta name="description" content="A computable model of truth. Parse claims into atomic propositions, weigh evidence, score sources, run Bayesian belief updates, and reconcile competing claims — bilingual EN / 中文.">
+<meta name="keywords" content="truth engine, claim parsing, evidence graph, source credibility, bayesian update, fact checking, epistemic reasoning, 真理引擎, 证据图, 可信度, 贝叶斯">
+<meta name="author" content="Gewenbo">
+<link rel="canonical" href="https://truth.psyverse.fun/">
+<link rel="alternate" hreflang="en" href="https://truth.psyverse.fun/">
+<link rel="alternate" hreflang="zh-CN" href="https://truth.psyverse.fun/">
+<link rel="alternate" hreflang="x-default" href="https://truth.psyverse.fun/">
+<meta property="og:title" content="Truth Engine — Claims · Evidence · Belief">
+<meta property="og:description" content="Five modules to turn truth into a structured, computable system.">
+<meta property="og:url" content="https://truth.psyverse.fun/">
+<meta property="og:site_name" content="Psyverse">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Truth Engine">
+<meta name="twitter:description" content="Truth as a probabilistic, evidence-based structure.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0d0e10">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Truth Engine","alternateName":"真理引擎","description":"A computable, evidence-based model of truth.","url":"https://truth.psyverse.fun/","inLanguage":["en","zh-CN"],"author":{"@type":"Person","name":"Gewenbo","url":"https://psyverse.fun/"},"publisher":{"@type":"Organization","name":"Psyverse","url":"https://psyverse.fun/"}}</script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230d0e10'/><circle cx='16' cy='16' r='10' fill='none' stroke='%23eaddc7' stroke-width='1.4'/><line x1='9' y1='16' x2='23' y2='16' stroke='%23eaddc7' stroke-width='1.2'/><circle cx='16' cy='16' r='2.2' fill='%23ffb547'/></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://analytics-dashboard-two-blue.vercel.app/tracker.js" defer></script>
+<style>
+:root{
+  --ink:#0d0e10; --paper:#eaddc7; --paper-dim:rgba(234,221,199,.65); --paper-faint:rgba(234,221,199,.35);
+  --ink-2:#16181c; --ink-3:#1f2228; --rim:#2a2e36;
+  --line:rgba(234,221,199,.13); --line-strong:rgba(234,221,199,.28);
+  --true:#74c89c;       /* verdant — supported */
+  --false:#e07578;      /* madder — refuted */
+  --maybe:#e3b04b;      /* gold — uncertain */
+  --evidence:#7fb6e0;   /* steel — evidence */
+  --source:#c89cd6;     /* lilac — source */
+  --display:'Crimson Pro',serif;
+  --sans:'IBM Plex Sans',system-ui,sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--ink);color:var(--paper);
+  font-family:var(--sans);line-height:1.65;-webkit-font-smoothing:antialiased;
+  min-height:100vh;overflow-x:hidden;
+}
+body.zh{font-family:'Noto Sans SC',sans-serif;}
+body.zh .display{font-family:'Noto Serif SC',serif;}
+.display{font-family:var(--display);letter-spacing:-.012em;font-weight:500;}
+.mono{font-family:var(--mono);}
+a{color:var(--evidence);text-decoration:none;}
+a:hover{color:var(--maybe);}
+
+/* ─── BG ─── */
+.bg-paper{position:fixed;inset:0;z-index:-1;
+  background:
+    radial-gradient(circle at 22% 18%,rgba(127,182,224,.04) 0%,transparent 50%),
+    radial-gradient(circle at 78% 82%,rgba(227,176,75,.05) 0%,transparent 50%),
+    var(--ink);}
+.bg-paper::after{content:"";position:absolute;inset:0;
+  background-image:radial-gradient(circle, rgba(234,221,199,.03) 1px, transparent 1px);
+  background-size:30px 30px;opacity:.4;}
+
+/* ─── NAV ─── */
+.nav{position:fixed;top:0;left:0;right:0;z-index:50;
+  background:rgba(13,14,16,.82);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);}
+.nav-inner{max-width:1320px;margin:0 auto;padding:14px 32px;
+  display:flex;align-items:center;gap:20px;}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;}
+.brand-mark{width:34px;height:34px;border-radius:50%;
+  background:var(--ink-2);border:1px solid var(--paper-faint);position:relative;
+  display:grid;place-items:center;}
+.brand-mark::before{content:"";width:18px;height:1px;background:var(--paper);}
+.brand-mark::after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:var(--maybe);
+  box-shadow:0 0 8px var(--maybe);}
+.brand-text{font-family:var(--display);font-size:1.22rem;font-weight:600;letter-spacing:-.01em;}
+.nav-links{display:flex;gap:22px;margin-left:auto;}
+.nav-links a{color:var(--paper-dim);font-size:.82rem;font-weight:500;
+  transition:color .15s;font-family:var(--mono);text-transform:lowercase;}
+.nav-links a:hover{color:var(--maybe);}
+.lang-btn{padding:6px 14px;border:1px solid var(--line-strong);background:transparent;
+  color:var(--paper);border-radius:0;font-family:var(--mono);font-size:.78rem;cursor:pointer;
+  transition:all .15s;letter-spacing:.06em;}
+.lang-btn:hover{border-color:var(--maybe);color:var(--maybe);}
+@media(max-width:880px){.nav-links{display:none;}}
+
+section{padding:110px 32px;position:relative;}
+.wrap{max-width:1320px;margin:0 auto;}
+.eyebrow{display:inline-block;font-family:var(--mono);font-size:.74rem;
+  color:var(--maybe);letter-spacing:.22em;text-transform:uppercase;
+  padding:5px 0 5px 18px;border-left:2px solid var(--maybe);
+  margin-bottom:24px;}
+h1{font-family:var(--display);font-size:clamp(2.6rem,6.5vw,5.6rem);
+  line-height:1.02;letter-spacing:-.025em;margin-bottom:24px;font-weight:600;}
+h1 .it{font-style:italic;color:var(--maybe);}
+h2{font-family:var(--display);font-size:clamp(2rem,4.4vw,3.6rem);
+  line-height:1.05;letter-spacing:-.02em;margin-bottom:14px;font-weight:600;}
+h3{font-family:var(--display);font-size:1.5rem;font-weight:600;margin-bottom:8px;}
+h4{font-family:var(--mono);font-size:.74rem;font-weight:500;
+  letter-spacing:.18em;text-transform:uppercase;color:var(--maybe);
+  margin-bottom:14px;}
+.lede{font-size:1.12rem;color:var(--paper-dim);max-width:760px;line-height:1.75;}
+.lede em{color:var(--maybe);font-style:italic;}
+.section-head{margin-bottom:48px;max-width:840px;}
+
+/* ─── HERO ─── */
+.hero{padding:170px 32px 90px;}
+.hero h1{max-width:1100px;}
+.hero h1 small{display:block;font-family:var(--mono);font-size:.92rem;font-weight:400;
+  color:var(--paper-faint);letter-spacing:.08em;margin-top:18px;}
+.hero .lede{margin-bottom:36px;font-size:1.22rem;}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;}
+.btn{padding:12px 24px;border-radius:0;font-family:var(--mono);font-size:.82rem;
+  font-weight:500;cursor:pointer;transition:all .2s;
+  display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;letter-spacing:.04em;}
+.btn-pri{background:var(--paper);color:var(--ink);}
+.btn-pri:hover{background:var(--maybe);}
+.btn-sec{background:transparent;border-color:var(--line-strong);color:var(--paper);}
+.btn-sec:hover{border-color:var(--maybe);color:var(--maybe);}
+
+.formula{margin-top:60px;padding:24px;background:var(--ink-2);border:1px solid var(--line);border-radius:0;
+  font-family:var(--mono);font-size:.94rem;text-align:center;color:var(--paper-dim);max-width:760px;}
+.formula b{color:var(--maybe);}
+.formula .label{font-size:.7rem;letter-spacing:.18em;color:var(--paper-faint);margin-bottom:10px;}
+
+/* ─── MODULE 1 — CLAIM PARSER ─── */
+.parse-stage{margin-top:30px;background:var(--ink-2);border:1px solid var(--line);border-radius:0;padding:30px;}
+.parse-input-row{display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:16px;}
+@media(max-width:600px){.parse-input-row{grid-template-columns:1fr;}}
+.parse-input{padding:14px 18px;background:var(--ink);border:1px solid var(--line-strong);border-radius:0;
+  color:var(--paper);font-family:var(--display);font-size:1.08rem;font-style:italic;outline:none;}
+.parse-input:focus{border-color:var(--maybe);}
+.parse-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:24px;}
+.parse-chip{padding:6px 12px;background:var(--ink);border:1px solid var(--line);border-radius:0;
+  font-size:.78rem;color:var(--paper-dim);cursor:pointer;transition:all .15s;font-family:var(--mono);}
+.parse-chip:hover{border-color:var(--evidence);color:var(--evidence);}
+.parse-statement{padding:18px 22px;background:var(--ink);border-left:3px solid var(--maybe);
+  font-family:var(--display);font-style:italic;font-size:1.12rem;color:var(--paper);margin-bottom:24px;}
+.atomic-list{display:flex;flex-direction:column;gap:10px;}
+.atomic{padding:14px 18px;background:var(--ink);border:1px solid var(--line);border-radius:0;
+  display:grid;grid-template-columns:50px 1fr auto;gap:14px;align-items:center;}
+.atomic .num{font-family:var(--mono);font-size:.74rem;color:var(--paper-faint);letter-spacing:.1em;}
+.atomic .text{font-family:var(--display);font-size:1.05rem;}
+.atomic .verdict{font-family:var(--mono);font-size:.74rem;letter-spacing:.1em;text-transform:uppercase;
+  padding:4px 12px;border:1px solid;}
+.atomic .verdict.true{color:var(--true);border-color:var(--true);}
+.atomic .verdict.false{color:var(--false);border-color:var(--false);}
+.atomic .verdict.maybe{color:var(--maybe);border-color:var(--maybe);}
+.parse-meta{margin-top:18px;padding:14px 18px;background:var(--ink);border:1px dashed var(--line);
+  font-family:var(--mono);font-size:.82rem;color:var(--paper-dim);}
+.parse-meta b{color:var(--maybe);}
+
+/* ─── MODULE 2 — EVIDENCE GRAPH ─── */
+.ev-stage{margin-top:30px;background:var(--ink-2);border:1px solid var(--line);border-radius:0;padding:30px;
+  display:grid;grid-template-columns:1.4fr 1fr;gap:28px;}
+@media(max-width:900px){.ev-stage{grid-template-columns:1fr;}}
+.ev-graph{position:relative;height:560px;background:radial-gradient(ellipse at center,var(--ink-3),var(--ink-2));
+  border:1px solid var(--line);overflow:hidden;}
+.ev-graph svg{width:100%;height:100%;display:block;}
+.ev-info{padding:8px;}
+.ev-info .layer{font-family:var(--mono);font-size:.74rem;color:var(--maybe);letter-spacing:.16em;text-transform:uppercase;}
+.ev-info .name{font-family:var(--display);font-size:1.6rem;font-weight:600;margin:6px 0 14px;}
+.ev-info p{color:var(--paper);font-size:.96rem;line-height:1.7;margin-bottom:14px;}
+.ev-info .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0;}
+.ev-fact{padding:12px;background:var(--ink);border:1px solid var(--line);}
+.ev-fact .k{font-family:var(--mono);font-size:.66rem;color:var(--paper-faint);letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px;}
+.ev-fact .v{font-family:var(--display);font-size:1.2rem;color:var(--evidence);font-weight:600;}
+.ev-info .links{margin-top:14px;font-family:var(--mono);font-size:.82rem;color:var(--paper-dim);}
+.ev-info .links strong{color:var(--maybe);}
+.ev-cite{font-size:.84rem;color:var(--paper-dim);font-style:italic;margin-top:10px;}
+
+/* ─── MODULE 3 — CREDIBILITY ─── */
+.cred-stage{margin-top:30px;background:var(--ink-2);border:1px solid var(--line);border-radius:0;padding:30px;}
+.cred-table{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line);}
+.cred-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 80px;gap:14px;
+  padding:14px 18px;background:var(--ink);align-items:center;}
+.cred-row.head{background:var(--ink-3);font-family:var(--mono);font-size:.7rem;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--paper-faint);}
+.cred-row .source{font-family:var(--display);font-size:1.05rem;font-weight:600;}
+.cred-row .source small{display:block;font-family:var(--sans);font-size:.74rem;
+  color:var(--paper-faint);font-weight:400;font-style:italic;margin-top:2px;}
+.cred-row .meter{height:6px;background:var(--rim);overflow:hidden;}
+.cred-row .meter div{height:100%;}
+.cred-row .meter.acc div{background:var(--true);}
+.cred-row .meter.bias div{background:var(--false);}
+.cred-row .meter.cons div{background:var(--evidence);}
+.cred-row .score{font-family:var(--mono);font-size:1rem;font-weight:600;text-align:right;}
+.cred-row .score.hi{color:var(--true);}
+.cred-row .score.md{color:var(--maybe);}
+.cred-row .score.lo{color:var(--false);}
+.cred-legend{margin-top:18px;display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:.74rem;color:var(--paper-dim);}
+.cred-legend span b{color:var(--paper);font-family:var(--sans);}
+
+/* ─── MODULE 4 — BELIEF UPDATE ─── */
+.bayes-stage{margin-top:30px;background:var(--ink-2);border:1px solid var(--line);border-radius:0;padding:30px;
+  display:grid;grid-template-columns:1fr 1fr;gap:30px;}
+@media(max-width:880px){.bayes-stage{grid-template-columns:1fr;}}
+.bayes-controls{display:flex;flex-direction:column;gap:18px;}
+.bayes-claim{padding:16px;background:var(--ink);border-left:3px solid var(--maybe);
+  font-family:var(--display);font-style:italic;font-size:1.05rem;}
+.bayes-slider{padding:14px;background:var(--ink);border:1px solid var(--line);}
+.bayes-slider .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+.bayes-slider .lbl{font-family:var(--mono);font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--paper-dim);}
+.bayes-slider .val{font-family:var(--display);font-size:1.15rem;color:var(--maybe);font-weight:600;}
+.bayes-slider input[type=range]{-webkit-appearance:none;width:100%;height:4px;
+  background:var(--rim);border-radius:0;outline:none;}
+.bayes-slider input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;background:var(--maybe);border-radius:0;cursor:pointer;}
+.bayes-slider .scale{display:flex;justify-content:space-between;font-family:var(--mono);font-size:.66rem;color:var(--paper-faint);margin-top:4px;}
+.bayes-evidence{padding:14px;background:var(--ink);border:1px solid var(--line);}
+.bayes-evidence h5{font-family:var(--mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--evidence);margin-bottom:10px;}
+.bayes-ev-row{display:grid;grid-template-columns:1fr 110px 60px;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:.88rem;align-items:center;}
+.bayes-ev-row:last-child{border-bottom:none;}
+.bayes-ev-row .lr{font-family:var(--mono);font-size:.78rem;color:var(--maybe);text-align:right;}
+.bayes-ev-row input[type=range]{height:3px;}
+.bayes-result{display:flex;flex-direction:column;justify-content:center;}
+.bayes-result .meter-large{height:48px;background:var(--ink);border:1px solid var(--line);overflow:hidden;position:relative;margin-bottom:18px;}
+.bayes-result .meter-large .fill{height:100%;background:linear-gradient(90deg,var(--false),var(--maybe),var(--true));transition:width .35s;}
+.bayes-result .meter-large .marker{position:absolute;top:0;bottom:0;width:2px;background:var(--paper);transition:left .35s;}
+.bayes-result .post{font-family:var(--display);font-size:3.6rem;font-weight:600;text-align:center;color:var(--maybe);line-height:1;letter-spacing:-.02em;}
+.bayes-result .post-label{text-align:center;font-family:var(--mono);font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--paper-faint);margin-top:8px;}
+.bayes-result .verdict{text-align:center;font-family:var(--display);font-size:1.4rem;font-style:italic;margin-top:18px;color:var(--paper);}
+.bayes-formula{margin-top:18px;padding:14px;background:var(--ink);border:1px dashed var(--line);
+  font-family:var(--mono);font-size:.78rem;color:var(--paper-dim);text-align:center;}
+.bayes-formula b{color:var(--maybe);}
+
+/* ─── MODULE 5 — CONFLICT ─── */
+.conflict-stage{margin-top:30px;display:grid;grid-template-columns:240px 1fr;gap:24px;}
+@media(max-width:880px){.conflict-stage{grid-template-columns:1fr;}}
+.conflict-list{background:var(--ink-2);border:1px solid var(--line);padding:18px;
+  display:flex;flex-direction:column;gap:6px;}
+.conflict-item{padding:12px 14px;border:1px solid var(--line);background:var(--ink);cursor:pointer;transition:all .2s;}
+.conflict-item:hover{border-color:var(--maybe);}
+.conflict-item.active{border-color:var(--maybe);background:rgba(227,176,75,.08);}
+.conflict-item .topic{font-family:var(--display);font-size:1rem;font-weight:600;margin-bottom:3px;}
+.conflict-item .field{font-family:var(--mono);font-size:.7rem;color:var(--paper-faint);letter-spacing:.08em;}
+.conflict-detail{background:var(--ink-2);border:1px solid var(--line);padding:30px;}
+.conflict-q{font-family:var(--display);font-size:1.7rem;font-weight:600;margin-bottom:6px;}
+.conflict-context{font-size:.92rem;color:var(--paper-dim);margin-bottom:24px;font-style:italic;}
+.conflict-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+@media(max-width:680px){.conflict-cols{grid-template-columns:1fr;}}
+.conflict-claim{padding:18px;background:var(--ink);border:1px solid var(--line);border-top:3px solid;}
+.conflict-claim.a{border-top-color:var(--evidence);}
+.conflict-claim.b{border-top-color:var(--source);}
+.conflict-claim .side{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;}
+.conflict-claim.a .side{color:var(--evidence);}
+.conflict-claim.b .side{color:var(--source);}
+.conflict-claim .pos{font-family:var(--display);font-size:1.18rem;font-weight:600;font-style:italic;margin:6px 0 14px;color:var(--paper);}
+.conflict-claim h6{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--paper-faint);margin:14px 0 6px;}
+.conflict-claim ul{margin-left:18px;color:var(--paper-dim);font-size:.88rem;}
+.conflict-claim ul li{margin-bottom:5px;}
+.conflict-confidence{display:flex;justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-family:var(--mono);font-size:.8rem;color:var(--paper-dim);}
+.conflict-confidence b{color:var(--maybe);}
+.conflict-resolution{margin-top:18px;padding:18px;background:var(--ink);border-left:3px solid var(--maybe);}
+.conflict-resolution h5{font-family:var(--mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--maybe);margin-bottom:8px;}
+.conflict-resolution p{font-family:var(--display);font-size:1.04rem;font-style:italic;color:var(--paper);}
+
+/* ─── MANIFESTO STRIPS ─── */
+.strip{padding:74px 32px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,var(--ink-2),var(--ink));}
+.strip-quote{font-family:var(--display);font-size:clamp(1.7rem,3.4vw,2.6rem);
+  font-style:italic;text-align:center;max-width:980px;margin:0 auto;
+  font-weight:500;line-height:1.32;letter-spacing:-.015em;}
+.strip-quote .accent{color:var(--maybe);font-style:normal;}
+.strip-attr{text-align:center;font-family:var(--mono);font-size:.74rem;
+  color:var(--paper-faint);margin-top:20px;letter-spacing:.16em;text-transform:uppercase;}
+
+/* ─── FOOTER ─── */
+footer{padding:74px 32px 36px;border-top:1px solid var(--line);background:var(--ink-2);}
+.foot-grid{max-width:1320px;margin:0 auto;
+  display:grid;grid-template-columns:2fr repeat(3,1fr);gap:32px;}
+@media(max-width:740px){.foot-grid{grid-template-columns:1fr 1fr;}}
+.foot-col h5{font-family:var(--mono);font-size:.7rem;color:var(--paper-faint);
+  letter-spacing:.16em;text-transform:uppercase;margin-bottom:14px;}
+.foot-col a{display:block;padding:5px 0;color:var(--paper-dim);font-size:.86rem;transition:color .15s;}
+.foot-col a:hover{color:var(--maybe);}
+.foot-bot{max-width:1320px;margin:32px auto 0;padding-top:22px;
+  border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  font-family:var(--mono);font-size:.74rem;color:var(--paper-faint);}
+
+.fadeup{opacity:0;transform:translateY(18px);transition:opacity .8s,transform .8s;}
+.fadeup.in{opacity:1;transform:translateY(0);}
+*::-webkit-scrollbar{width:8px;height:8px;}
+*::-webkit-scrollbar-track{background:var(--ink);}
+*::-webkit-scrollbar-thumb{background:var(--rim);border-radius:0;}
+</style>
+</head>
+<body>
+
+<div class="bg-paper"></div>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="#" class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text" data-en="Truth Engine" data-zh="真理引擎"></div>
+    </a>
+    <div class="nav-links">
+      <a href="#parse" data-en="parse" data-zh="解析"></a>
+      <a href="#evidence" data-en="evidence" data-zh="证据"></a>
+      <a href="#credibility" data-en="credibility" data-zh="可信度"></a>
+      <a href="#bayes" data-en="bayes" data-zh="贝叶斯"></a>
+      <a href="#conflict" data-en="conflict" data-zh="冲突"></a>
+    </div>
+    <button class="lang-btn" id="lang-btn">中文</button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow">
+      <span data-en="A SYSTEM TO EVALUATE CLAIMS, EVIDENCE & BELIEF" data-zh="一套评估论断、证据与信念的系统"></span>
+    </div>
+    <h1>
+      <span data-en="Truth is a <span class='it'>probability,</span><br>not a <span class='it'>verdict.</span>" data-zh="真理是一种<span class='it'>概率</span>，<br>不是一道<span class='it'>判决</span>。"></span>
+      <small data-en="Five modules · Bayesian core · Bilingual" data-zh="五个模块 · 贝叶斯内核 · 双语"></small>
+    </h1>
+    <p class="lede">
+      <span data-en="Every claim parses into atomic propositions; every proposition holds evidence at known strength; every source carries a credibility score; every belief updates by Bayes; every conflict is rendered <em>visible</em>, not <em>resolved</em>. Truth as a structured, computable system." data-zh="每一个论断都可分解为原子命题；每一个命题都附带已知强度的证据；每一个来源都携带可信度分数；每一个信念都通过贝叶斯更新；每一处冲突都被<em>呈现</em>，而不被<em>掩盖</em>。真理，作为一套结构化、可计算的系统。"></span>
+    </p>
+    <div class="cta-row">
+      <a href="#parse" class="btn btn-pri"><span data-en="Parse a claim" data-zh="解析一个论断"></span> →</a>
+      <a href="#bayes" class="btn btn-sec"><span data-en="Run Bayes" data-zh="运行贝叶斯"></span></a>
+    </div>
+
+    <div class="formula">
+      <div class="label" data-en="THE CORE EQUATION" data-zh="核心方程"></div>
+      <div><b>P(H | E)</b> = <b>P(E | H)</b> · <b>P(H)</b> / <b>P(E)</b></div>
+      <div style="margin-top:6px;font-size:.76rem;" data-en="Belief in hypothesis H, given new evidence E, equals likelihood × prior, normalized." data-zh="在新证据 E 下对假设 H 的信念，等于似然 × 先验，再归一化。"></div>
+    </div>
+  </div>
+</section>
+
+<!-- STRIP -->
+<section class="strip">
+  <div class="wrap">
+    <p class="strip-quote">
+      <span data-en="A <span class='accent'>certainty</span> is the lazy form<br>of a <span class='accent'>probability</span>." data-zh="一份<span class='accent'>确信</span>，是某个<span class='accent'>概率</span>的偷懒写法。"></span>
+    </p>
+    <p class="strip-attr" data-en="— Truth Engine · Premise" data-zh="— 真理引擎 · 前提"></p>
+  </div>
+</section>
+
+<!-- MODULE 1 — CLAIM PARSER -->
+<section id="parse">
+  <div class="wrap">
+    <div class="section-head">
+      <h4>Module 01 · <span data-en="Claim Parser" data-zh="论断解析器"></span></h4>
+      <h2><span data-en="One sentence. Many testable claims." data-zh="一句话。多个可测论断。"></span></h2>
+      <p class="lede"><span data-en="A composite statement smuggles multiple assertions inside a single grammatical unit. The parser splits it into atomic propositions, each independently checkable. Disagreement often lives at the seam, not the core." data-zh="一个复合表述常在一条语法单位中夹带多个主张。解析器将其拆为原子命题，每条可独立检验。分歧常隐藏于接缝处，而非核心。"></span></p>
+    </div>
+
+    <div class="parse-stage">
+      <div class="parse-input-row">
+        <input type="text" id="parse-input" class="parse-input" placeholder="Type a statement to parse..." data-en-placeholder="Type a statement to parse..." data-zh-placeholder="输入要解析的表述...">
+        <button class="btn btn-pri" id="parse-run"><span data-en="Parse" data-zh="解析"></span> →</button>
+      </div>
+      <div class="parse-presets" id="parse-presets"></div>
+      <div class="parse-statement" id="parse-statement"></div>
+      <div class="atomic-list" id="parse-atoms"></div>
+      <div class="parse-meta" id="parse-meta"></div>
+    </div>
+  </div>
+</section>
+
+<!-- MODULE 2 — EVIDENCE GRAPH -->
+<section id="evidence" style="background:linear-gradient(180deg,var(--ink),var(--ink-2),var(--ink));">
+  <div class="wrap">
+    <div class="section-head">
+      <h4>Module 02 · <span data-en="Evidence Graph" data-zh="证据图谱"></span></h4>
+      <h2><span data-en="A claim is the center; evidence is the orbit." data-zh="论断是核心；证据是它的环绕轨道。"></span></h2>
+      <p class="lede"><span data-en="Each claim sits at the center of its evidence: studies, datasets, expert testimony, replications. Each link carries a sign (supports / refutes), a strength, and a source. Click any node to inspect." data-zh="每一个论断都端坐于其证据之中：研究、数据集、专家意见、复现实验。每条连接附带方向（支持 / 反驳）、强度与来源。点击任意节点查看。"></span></p>
+    </div>
+
+    <div class="ev-stage">
+      <div class="ev-graph">
+        <svg id="ev-svg" viewBox="0 0 600 560" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="ev-info" id="ev-info"></div>
+    </div>
+  </div>
+</section>
+
+<!-- MODULE 3 — CREDIBILITY -->
+<section id="credibility">
+  <div class="wrap">
+    <div class="section-head">
+      <h4>Module 03 · <span data-en="Credibility Engine" data-zh="可信度引擎"></span></h4>
+      <h2><span data-en="Not all sources are equal." data-zh="并非所有来源都同等可信。"></span></h2>
+      <p class="lede"><span data-en="A source's credibility is a moving average of three signals: <em>historical accuracy</em> (fraction of claims that aged well), <em>bias</em> (skew across topics), and <em>consistency</em> (whether their stance flips with the political wind). The composite score is what you should weight." data-zh="一个来源的可信度，是三种信号的滑动平均：<em>历史准确性</em>（其论断经得起时间检验的比例）、<em>偏差</em>（跨议题的系统性偏移）、<em>一致性</em>（其立场是否随政治风向反复）。复合分数才是你应当加权的依据。"></span></p>
+    </div>
+
+    <div class="cred-stage">
+      <div class="cred-table" id="cred-table"></div>
+      <div class="cred-legend">
+        <span><b data-en="Higher accuracy is good." data-zh="准确性越高越好。"></b></span>
+        <span><b data-en="Lower bias is good." data-zh="偏差越低越好。"></b></span>
+        <span><b data-en="Higher consistency is good." data-zh="一致性越高越好。"></b></span>
+        <span data-en="Composite = (Acc + (1−Bias) + Cons) / 3" data-zh="复合分 = (准确性 + (1−偏差) + 一致性) / 3"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STRIP -->
+<section class="strip">
+  <div class="wrap">
+    <p class="strip-quote">
+      <span data-en="A source is not the truth.<br>It is a <span class='accent'>witness</span>, with a <span class='accent'>history</span>." data-zh="一个来源不是真理。<br>它是一位<span class='accent'>证人</span>，带着<span class='accent'>履历</span>。"></span>
+    </p>
+    <p class="strip-attr" data-en="— Truth Engine · Postulate IV" data-zh="— 真理引擎 · 公设四"></p>
+  </div>
+</section>
+
+<!-- MODULE 4 — BAYES -->
+<section id="bayes" style="background:linear-gradient(180deg,var(--ink),var(--ink-2),var(--ink));">
+  <div class="wrap">
+    <div class="section-head">
+      <h4>Module 04 · <span data-en="Belief Update System" data-zh="信念更新系统"></span></h4>
+      <h2><span data-en="Belief is a verb, not a noun." data-zh="信念是动词，不是名词。"></span></h2>
+      <p class="lede"><span data-en="Set a prior. Add evidence at known likelihood ratios. Watch the posterior move. Run it backwards: how much would your prior have to differ for your conclusion to flip? That's the cost of your certainty." data-zh="设定先验。加入已知似然比的证据。观察后验如何移动。倒过来运行：你的先验需差多少，结论才会翻转？那就是你这份确信的代价。"></span></p>
+    </div>
+
+    <div class="bayes-stage">
+      <div class="bayes-controls">
+        <div class="bayes-claim" id="bayes-claim"></div>
+        <div class="bayes-slider">
+          <div class="top">
+            <span class="lbl" data-en="Prior P(H)" data-zh="先验 P(H)"></span>
+            <span class="val" id="prior-val">50%</span>
+          </div>
+          <input type="range" id="prior" min="1" max="99" value="50">
+          <div class="scale">
+            <span data-en="impossible" data-zh="不可能"></span>
+            <span>50%</span>
+            <span data-en="certain" data-zh="确信"></span>
+          </div>
+        </div>
+        <div class="bayes-evidence">
+          <h5 data-en="Evidence (likelihood ratios)" data-zh="证据（似然比）"></h5>
+          <div id="bayes-ev-list"></div>
+        </div>
+      </div>
+      <div class="bayes-result">
+        <div class="post-label" data-en="Posterior probability" data-zh="后验概率"></div>
+        <div class="post" id="post">—</div>
+        <div class="meter-large">
+          <div class="fill" id="meter-fill" style="width:50%;"></div>
+          <div class="marker" id="meter-marker" style="left:50%;"></div>
+        </div>
+        <div class="verdict" id="verdict"></div>
+        <div class="bayes-formula">
+          <div data-en="Posterior odds = Prior odds × Σ likelihood ratios" data-zh="后验赔率 = 先验赔率 × Σ 似然比"></div>
+          <div style="margin-top:4px;color:var(--maybe);" id="odds-display"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MODULE 5 — CONFLICT -->
+<section id="conflict">
+  <div class="wrap">
+    <div class="section-head">
+      <h4>Module 05 · <span data-en="Conflict Resolver" data-zh="冲突解析器"></span></h4>
+      <h2><span data-en="Two well-formed positions, side by side." data-zh="两个结构良好的立场，并排呈现。"></span></h2>
+      <p class="lede"><span data-en="Most live disagreements are not stupid people vs smart people — they are different priors looking at overlapping evidence. The resolver shows both positions, their evidence, the genuinely shared ground, and where the actual disagreement lives." data-zh="大多数活跃的分歧并非蠢人与聪明人之争 —— 而是不同先验观察到重叠证据时的反应。解析器并排呈现两种立场、各自的证据、真正共享的部分，以及分歧实际栖居的位置。"></span></p>
+    </div>
+
+    <div class="conflict-stage">
+      <div class="conflict-list" id="conflict-list"></div>
+      <div class="conflict-detail" id="conflict-detail"></div>
+    </div>
+  </div>
+</section>
+
+<!-- CLOSING STRIP -->
+<section class="strip">
+  <div class="wrap">
+    <p class="strip-quote">
+      <span data-en="Hold your beliefs <span class='accent'>loose enough</span><br>that new evidence can <span class='accent'>change them</span>." data-zh="把你的信念握得<span class='accent'>足够松</span>，<br>让新证据能够<span class='accent'>更动它</span>。"></span>
+    </p>
+    <p class="strip-attr" data-en="— Truth Engine · Coda" data-zh="— 真理引擎 · 尾声"></p>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="foot-grid">
+    <div class="foot-col">
+      <div class="brand" style="margin-bottom:18px;">
+        <div class="brand-mark"></div>
+        <div class="brand-text" data-en="Truth Engine" data-zh="真理引擎"></div>
+      </div>
+      <p style="color:var(--paper-dim);font-size:.92rem;max-width:320px;line-height:1.7;" data-en="A computable, evidence-based model of truth. Part of the Psyverse portfolio — instruments for thinking at planetary scale." data-zh="一个基于证据的、可计算的真理模型。Psyverse 矩阵的一员 —— 面向行星尺度思考的工具。"></p>
+    </div>
+    <div class="foot-col">
+      <h5 data-en="Modules" data-zh="模块"></h5>
+      <a href="#parse" data-en="Claim Parser" data-zh="论断解析"></a>
+      <a href="#evidence" data-en="Evidence Graph" data-zh="证据图谱"></a>
+      <a href="#credibility" data-en="Credibility" data-zh="可信度"></a>
+      <a href="#bayes" data-en="Belief Update" data-zh="信念更新"></a>
+      <a href="#conflict" data-en="Conflict Resolver" data-zh="冲突解析"></a>
+    </div>
+    <div class="foot-col">
+      <h5 data-en="Sister Sites" data-zh="姊妹站点"></h5>
+      <a href="https://reality.psyverse.fun" data-en="Reality Explorer" data-zh="现实解析器"></a>
+      <a href="https://mirror.psyverse.fun" data-en="Humanity Mirror" data-zh="人类之镜"></a>
+      <a href="https://mindatlas.psyverse.fun" data-en="Atlas of Mind" data-zh="思维之图"></a>
+      <a href="https://omega.psyverse.fun">Ω OMEGA</a>
+    </div>
+    <div class="foot-col">
+      <h5 data-en="Network" data-zh="网络"></h5>
+      <a href="https://psyverse.fun">Psyverse</a>
+      <a href="https://github.com/gewenbo888/truth-engine">GitHub</a>
+      <a href="mailto:gewenbo84@gmail.com">Contact</a>
+    </div>
+  </div>
+  <div class="foot-bot">
+    <span>© 2026 Psyverse · Truth Engine</span>
+    <span data-en="Built by Gewenbo · v1.0" data-zh="Gewenbo 制作 · v1.0"></span>
+  </div>
+</footer>
+
+<script>
+/* ════════════════════════ DATA ════════════════════════ */
+
+const PARSE_PRESETS = [
+  { en:'The economy is doing well because we cut taxes.', zh:'经济运行良好，因为我们减了税。',
+    atoms:[
+      {en:'The economy is "doing well" right now.', zh:'当前经济"运行良好"。', verdict:'maybe', why:{en:'Depends on metric: GDP, employment, real wages, inequality all give different answers.', zh:'取决于指标：GDP、就业、实际工资、不平等，给出的答案各不相同。'}},
+      {en:'Tax cuts have occurred recently.', zh:'最近发生了减税。', verdict:'true', why:{en:'Specific, timestamped legislation can be cited.', zh:'有可查询、有时间戳的具体法案可以引用。'}},
+      {en:'The tax cuts caused the economic state.', zh:'减税造成了当前经济状态。', verdict:'maybe', why:{en:'Causal — requires controlled comparison. Many other variables shifted simultaneously.', zh:'因果性 —— 需要受控比较。同时还有许多其他变量在变动。'}},
+    ],
+    meta:{en:'<b>3 atomic claims</b> · 1 definitional · 1 factual · 1 causal. Disagreements usually live in the third.', zh:'<b>3 个原子论断</b> · 1 个定义性 · 1 个事实性 · 1 个因果性。分歧通常发生在第三条。'} },
+  { en:'AI will replace most jobs within a decade.', zh:'AI 将在十年内取代大多数工作。',
+    atoms:[
+      {en:'AI capabilities will continue to grow rapidly.', zh:'AI 能力将持续快速增长。', verdict:'maybe', why:{en:'Trendline strong but not guaranteed; bottlenecks unknown.', zh:'趋势线强劲但无保证；瓶颈尚未知。'}},
+      {en:'"Most" jobs is an unspecified majority threshold.', zh:'"大多数"工作是一个未明确的多数阈值。', verdict:'maybe', why:{en:'50%? 80%? Definition shapes the verdict.', zh:'50%？80%？定义决定结论。'}},
+      {en:'Replacement happens within ~10 years.', zh:'取代在约十年内发生。', verdict:'maybe', why:{en:'Highly contested — most labor economists give 20-50% by 2040.', zh:'争议极大 —— 多数劳动经济学家估计 2040 年前为 20-50%。'}},
+      {en:'"Replace" implies net loss, not transformation.', zh:'"取代"意味着净损失，而不是转变。', verdict:'false', why:{en:'Historical precedent: most automation transforms work, doesn\'t eliminate labor.', zh:'历史先例：多数自动化转化工作，而非消灭劳动。'}},
+    ],
+    meta:{en:'<b>4 atomic claims</b>. The word "replace" is doing the heaviest unproven work.', zh:'<b>4 个原子论断</b>。"取代"一词承担了最沉重、最未被证实的工作。'} },
+  { en:'Vaccines cause autism.', zh:'疫苗导致自闭症。',
+    atoms:[
+      {en:'Vaccines exist as a class of medical interventions.', zh:'疫苗作为一类医疗干预存在。', verdict:'true'},
+      {en:'Autism is a real diagnosable condition.', zh:'自闭症是真实可诊断的状况。', verdict:'true'},
+      {en:'There is a causal link from vaccines to autism.', zh:'疫苗与自闭症之间存在因果关系。', verdict:'false', why:{en:'Falsified by 20+ large epidemiological studies covering millions of children.', zh:'被覆盖数百万儿童的 20 多项大型流行病学研究证伪。'}},
+    ],
+    meta:{en:'<b>3 atomic claims</b>. Two are true and uncontested. The third is false. Conflating them creates the harmful impression that the package is debatable.', zh:'<b>3 个原子论断</b>。两条为真且无争议。第三条为伪。把它们混为一谈，制造出整个表述"尚有争议"的有害印象。'} },
+  { en:'Free markets always produce the best outcomes.', zh:'自由市场总能产出最好结果。',
+    atoms:[
+      {en:'A "free market" is a well-defined system.', zh:'"自由市场"是一个被良好定义的系统。', verdict:'maybe', why:{en:'No real economy has zero rules. Definition is contested.', zh:'没有任何真实经济是零规则的。定义本身有争议。'}},
+      {en:'"Best outcomes" is well-defined.', zh:'"最好结果"是被良好定义的。', verdict:'false', why:{en:'Best for whom? Efficiency? Equity? Resilience? Cannot all be optimized at once.', zh:'对谁最好？效率？公平？韧性？无法同时全部优化。'}},
+      {en:'The relationship is "always" true.', zh:'这一关系"总是"成立。', verdict:'false', why:{en:'Universal quantifier. Counterexamples include public goods, externalities, monopolies.', zh:'全称量词。反例包括公共品、外部性、垄断。'}},
+    ],
+    meta:{en:'<b>3 atomic claims</b>. The slogan stacks three undefended assertions inside a single sentence.', zh:'<b>3 个原子论断</b>。这句口号在单一表述里堆叠了三个未被辩护的断言。'} },
+];
+
+const EV_GRAPH = {
+  center: {id:'claim', name:{en:'CLAIM: Mediterranean diet reduces all-cause mortality', zh:'论断：地中海饮食降低全因死亡率'},
+    type:'claim', x:300, y:280,
+    desc:{en:'A composite claim about a dietary pattern reducing risk of death from any cause. Held by major medical bodies; supported by both observational and interventional data.', zh:'一项复合论断：一种饮食模式降低任何原因死亡的风险。被主要医学机构认可；得到观察性与干预性研究的支持。'},
+    facts:[{k:'Confidence',kZh:'置信度',v:'~85%'},{k:'Type',kZh:'类型',v:'Composite'}]},
+  nodes:[
+    { id:'predimed', name:{en:'PREDIMED RCT', zh:'PREDIMED 随机对照试验'}, type:'study', x:120, y:90,
+      desc:{en:'Randomized controlled trial, ~7,400 participants, 5 years. Found 30% reduction in major cardiovascular events. Foundational evidence.', zh:'随机对照试验，约 7400 名参与者，5 年随访。发现主要心血管事件降低 30%。是基础性证据。'},
+      facts:[{k:'N',kZh:'样本',v:'7,447'},{k:'RR',kZh:'相对风险',v:'0.70'}], cite:{en:'Estruch et al, NEJM 2013/2018', zh:'Estruch 等, NEJM 2013/2018'}, sign:'+' },
+    { id:'cohort', name:{en:'EPIC Cohort', zh:'EPIC 队列研究'}, type:'study', x:480, y:90,
+      desc:{en:'Long-term observational cohort, 500,000 Europeans tracked for >15 years. Strong association between adherence and reduced mortality.', zh:'长期观察队列，跟踪 50 万欧洲人超过 15 年。依从度与死亡率下降之间存在强关联。'},
+      facts:[{k:'N',kZh:'样本',v:'500,000'},{k:'HR',kZh:'风险比',v:'0.81'}], cite:{en:'Trichopoulou et al, BMJ', zh:'Trichopoulou 等, BMJ'}, sign:'+' },
+    { id:'meta', name:{en:'Meta-analysis 2022', zh:'2022 年荟萃分析'}, type:'study', x:90, y:280,
+      desc:{en:'Pooled 41 studies, 4.6 million person-years. Confirmed mortality reduction signal across populations and decades.', zh:'汇集 41 项研究，460 万人年观察。在不同人群与年代中确认死亡率下降信号。'},
+      facts:[{k:'Studies',kZh:'研究数',v:'41'},{k:'RR',kZh:'相对风险',v:'0.80'}], cite:{en:'Eleftheriou et al, BMJ Open 2022', zh:'Eleftheriou 等, BMJ Open 2022'}, sign:'+' },
+    { id:'who', name:{en:'WHO dietary guidelines', zh:'WHO 膳食指南'}, type:'source', x:520, y:280,
+      desc:{en:'World Health Organization endorsement for cardiovascular risk reduction. Carries institutional weight; but reflects expert consensus, not new data.', zh:'世卫组织对心血管风险降低的认可。具有机构权重；但反映的是专家共识，而非新证据。'},
+      facts:[{k:'Updated',kZh:'更新于',v:'2024'},{k:'Tier',kZh:'等级',v:'Strong'}], cite:{en:'WHO Healthy Diet, 2024', zh:'WHO 健康饮食指南, 2024'}, sign:'+' },
+    { id:'reanalysis', name:{en:'PREDIMED reanalysis', zh:'PREDIMED 重分析'}, type:'study', x:200, y:460,
+      desc:{en:'Reanalysis of original PREDIMED data found randomization issues at some sites. Effect size revised downward but remained statistically significant.', zh:'对原始 PREDIMED 数据的重分析发现部分研究点存在随机化问题。效应量被向下修正，但仍统计显著。'},
+      facts:[{k:'Effect adj.',kZh:'效应修正',v:'-25%'},{k:'Still sig',kZh:'仍显著',v:'Yes'}], cite:{en:'Estruch et al, NEJM 2018', zh:'Estruch 等, NEJM 2018'}, sign:'-' },
+    { id:'confound', name:{en:'Lifestyle confounding', zh:'生活方式混杂'}, type:'study', x:410, y:460,
+      desc:{en:'Critique: people who eat Mediterranean-style also exercise more, smoke less, are more affluent. Hard to isolate the diet itself.', zh:'批评意见：地中海饮食者也运动更多、吸烟更少、更富裕。难以分离出饮食本身的效应。'},
+      facts:[{k:'Effect (adj)',kZh:'调整后效应',v:'~-15%'},{k:'Robust',kZh:'稳健性',v:'Partial'}], cite:{en:'Critical reviews, AJCN', zh:'AJCN 批评性综述'}, sign:'-' },
+  ],
+};
+
+const CRED_SOURCES = [
+  { name:'Nature / NEJM', tag:{en:'Peer-reviewed journals', zh:'同行评审期刊'}, acc:92, bias:18, cons:88 },
+  { name:'BBC / Reuters', tag:{en:'Wire-service news', zh:'通讯社新闻'}, acc:84, bias:22, cons:80 },
+  { name:'Wikipedia', tag:{en:'Crowdsourced encyclopedia', zh:'众包百科'}, acc:78, bias:25, cons:75 },
+  { name:'Government statistics', tag:{en:'National statistical offices', zh:'国家统计局'}, acc:88, bias:30, cons:82 },
+  { name:'Pre-print servers', tag:{en:'arXiv / bioRxiv (no peer review)', zh:'arXiv / bioRxiv（未经同行评审）'}, acc:62, bias:35, cons:55 },
+  { name:'Cable news', tag:{en:'Partisan TV news (US)', zh:'党派电视新闻（美国）'}, acc:48, bias:78, cons:42 },
+  { name:'Social media', tag:{en:'X / TikTok / Weibo', zh:'X / TikTok / 微博'}, acc:32, bias:55, cons:25 },
+  { name:'AI chatbot', tag:{en:'GPT-class generators (uncited)', zh:'GPT 类生成器（未经引用）'}, acc:55, bias:40, cons:48 },
+  { name:'Anonymous blogs', tag:{en:'Unverified individual', zh:'未经验证的个人'}, acc:35, bias:60, cons:30 },
+  { name:'Industry-funded study', tag:{en:'Sponsored by interested party', zh:'由利益方赞助'}, acc:50, bias:72, cons:55 },
+];
+
+const BAYES_DEFAULT = {
+  claim: {en:'A 40-year-old\'s persistent cough indicates a serious illness.', zh:'一位 40 岁人士持续咳嗽暗示重病。'},
+  prior: 12,
+  evidence: [
+    { en:'Cough persists past 4 weeks', zh:'咳嗽持续超过 4 周', lr:3.5 },
+    { en:'No fever, no weight loss', zh:'无发热、无体重下降', lr:0.4 },
+    { en:'Smoker for 20 years', zh:'吸烟 20 年', lr:4.0 },
+    { en:'Chest X-ray normal', zh:'胸片正常', lr:0.3 },
+  ],
+};
+
+const CONFLICTS = [
+  { id:'climate-policy', topic:{en:'Carbon tax vs cap-and-trade', zh:'碳税 vs 总量限额交易'},
+    field:{en:'Climate policy', zh:'气候政策'},
+    q:{en:'What is the most effective policy to price carbon?', zh:'什么是为碳定价最有效的政策？'},
+    context:{en:'Both aim to internalize the climate externality. Differ on price predictability vs quantity certainty.', zh:'两者都旨在将气候外部性内部化。差异在于价格可预测性与数量确定性的取舍。'},
+    a:{ side:{en:'Carbon Tax', zh:'碳税'},
+        pos:{en:'A fixed price per ton of CO₂; quantity emerges from the market.', zh:'每吨 CO₂ 固定价格；排放量由市场决定。'},
+        evidence:{en:['Easier for businesses to plan around','Lower administrative cost','Sweden / Canada have working examples','Revenue can be redistributed (carbon dividend)'], zh:['企业更易据此规划','行政成本更低','瑞典 / 加拿大已有可行案例','收入可作为碳红利再分配']},
+        weakness:{en:['No guaranteed emissions cap','Politically vulnerable to repeal','Setting the right price is contested'], zh:['不保证总量上限','政治上易被推翻','正确定价存在争议']},
+        confidence:65 },
+    b:{ side:{en:'Cap-and-Trade', zh:'总量限额交易'},
+        pos:{en:'A fixed cap on total emissions; price emerges from trading.', zh:'排放总量上限固定；价格由交易决定。'},
+        evidence:{en:['Direct quantity guarantee — meets climate target','EU ETS, RGGI demonstrate viability','Tradable permits enable least-cost reduction','International coupling possible'], zh:['直接数量担保 —— 达成气候目标','欧盟 ETS、RGGI 已证明可行','可交易配额实现最低成本减排','可与国际市场对接']},
+        weakness:{en:['Volatile prices, hard for business planning','Risk of permit over-allocation (early EU ETS)','Complex to administer'], zh:['价格波动大，企业难规划','早期欧盟 ETS 配额超发的风险','行政管理复杂']},
+        confidence:60 },
+    resolution:{en:'Most economists now favor a hybrid: a carbon tax with a hard emissions ceiling, or cap-and-trade with a price floor and ceiling. Each pure form has the other\'s weakness.', zh:'多数经济学家现在倾向于混合制：带强制排放天花板的碳税，或带价格上下限的总量限额。每种纯粹形式都暴露另一种的弱点。'} },
+
+  { id:'minimum-wage', topic:{en:'Minimum wage employment effect', zh:'最低工资就业效应'},
+    field:{en:'Labor economics', zh:'劳动经济学'},
+    q:{en:'Does raising the minimum wage reduce employment?', zh:'提高最低工资是否减少就业？'},
+    context:{en:'Empirical question. Decades of debate; recent natural experiments updated the consensus.', zh:'是一个经验问题。争论数十年；近年自然实验更新了共识。'},
+    a:{ side:{en:'Yes, it reduces employment', zh:'是的，会减少就业'},
+        pos:{en:'Standard supply/demand: a price floor above market wage creates excess labor supply.', zh:'标准供需理论：高于市场工资的价格下限造成劳动供给过剩。'},
+        evidence:{en:['Neumark & Wascher meta-analysis','Specific industries (teen, restaurant) show effects','Theoretical baseline from Econ 101'], zh:['Neumark 与 Wascher 的荟萃分析','特定行业（青少年、餐饮）显示有效应','经济学 101 的理论基线']},
+        weakness:{en:['Many studies use weak natural experiments','Effect size very small (1-3% of jobs)','Doesn\'t address monopsony'], zh:['许多研究使用了较弱的自然实验','效应量很小（1-3% 工作）','未处理买方垄断']},
+        confidence:35 },
+    b:{ side:{en:'No, or only minor effect', zh:'否，或仅有轻微影响'},
+        pos:{en:'Modern labor markets have monopsony; firms have price-setting power. Higher minimum can have ~zero effect on employment.', zh:'现代劳动市场存在买方垄断；企业有定价权。提高最低工资对就业的影响接近零。'},
+        evidence:{en:['Card & Krueger NJ vs PA fast-food study','Seattle minimum wage 2017 study','Cengiz et al border-county design','Many cities, no employment crash'], zh:['Card 与 Krueger 的新泽西 vs 宾州快餐业研究','2017 西雅图最低工资研究','Cengiz 等的边界县设计','许多城市未见就业骤降']},
+        weakness:{en:['Effects may grow at higher levels','Geographic variation matters','Can shift employment to gig / informal'], zh:['更高水平时效应可能加剧','地理差异重要','可能将就业转向零工或非正式部门']},
+        confidence:65 },
+    resolution:{en:'Modern consensus: small to moderate increases (e.g. to 50% of median wage) have little disemployment effect. Very large jumps risk negative effects. The 1990s certainty has reversed.', zh:'当前共识：小至中等幅度的提升（如至中位工资的 50%）几乎不引发失业效应。大幅跃升则有负面风险。1990 年代的确定性已被逆转。'} },
+
+  { id:'consciousness', topic:{en:'Consciousness — physical or fundamental?', zh:'意识：物理性还是基本性？'},
+    field:{en:'Philosophy of mind', zh:'心智哲学'},
+    q:{en:'Is consciousness reducible to physical brain processes?', zh:'意识是否可还原为物理脑过程？'},
+    context:{en:'The "hard problem". Live debate among neuroscientists and philosophers — no decisive evidence either way.', zh:'即"困难问题"。在神经科学家与哲学家之间持续争论 —— 至今没有决定性证据。'},
+    a:{ side:{en:'Physicalism', zh:'物理主义'},
+        pos:{en:'Consciousness is a property of certain physical systems (brains). When neurons fire correctly, consciousness arises.', zh:'意识是某些物理系统（大脑）的属性。当神经元以正确方式发放，意识便会涌现。'},
+        evidence:{en:['Anesthesia eliminates consciousness reversibly','Brain damage produces specific deficits','Neural correlates of consciousness identified','Parsimony: no extra entities needed'], zh:['麻醉可可逆地消除意识','脑损伤造成特定缺陷','已识别意识的神经相关物','简约性：无需额外实体']},
+        weakness:{en:['Cannot explain why physical processes feel like anything','No bridge from objective to subjective','Hard problem unresolved by neuroscience alone'], zh:['无法解释为何物理过程会"有感觉"','缺乏客观到主观的桥梁','困难问题不能仅由神经科学解决']},
+        confidence:50 },
+    b:{ side:{en:'Panpsychism / Non-reductive', zh:'泛心论 / 非还原主义'},
+        pos:{en:'Consciousness is fundamental, like mass or charge. Complex consciousness emerges from combinations of simpler proto-conscious entities.', zh:'意识是基本的，如同质量或电荷。复杂意识由更简单的原意识实体组合而成。'},
+        evidence:{en:['Solves the hard problem definitionally','Held by Chalmers, Goff, Tononi (IIT)','No worse than physicalism in explaining behavior','Consistent with integrated information theory'], zh:['通过定义解决困难问题','Chalmers、Goff、Tononi（IIT）持此论','在解释行为方面不亚于物理主义','与整合信息论一致']},
+        weakness:{en:['Combination problem unresolved','No empirical predictions distinct from physicalism','Sounds mystical, hard to test'], zh:['组合问题未解决','无与物理主义有别的经验预测','听起来神秘，难以检验']},
+        confidence:50 },
+    resolution:{en:'Genuine open question. Both positions are intellectually serious. The disagreement is not about evidence but about which puzzle (the hard problem vs ontological parsimony) carries more weight.', zh:'真正的开放性问题。两种立场都在智识上严肃。分歧不在证据，而在于哪个谜题（困难问题 vs 本体论简约性）权重更大。'} },
+
+  { id:'ai-risk', topic:{en:'AI existential risk', zh:'AI 存在性风险'},
+    field:{en:'AI safety', zh:'AI 安全'},
+    q:{en:'Is advanced AI a meaningful existential threat to humanity in this century?', zh:'本世纪内，先进 AI 对人类是否构成实质性存在威胁？'},
+    context:{en:'Forecasting question. No track record exists. Disagreement persists among AI researchers themselves.', zh:'是一个预测问题。无历史先例。分歧在 AI 研究者内部仍然持续。'},
+    a:{ side:{en:'Yes, significant risk', zh:'是，存在显著风险'},
+        pos:{en:'Misaligned superhuman optimization could cause catastrophic outcomes — unintentionally or via misuse.', zh:'不对齐的超人级优化可能导致灾难性后果 —— 无意中或被滥用。'},
+        evidence:{en:['Sharp capability jumps observed (2020-2025)','No solved alignment problem','Survey: ~5-10% median P(doom) among AI researchers','Historical analogue: nuclear weapons'], zh:['观察到能力的陡跃（2020-2025）','对齐问题尚未解决','调查：AI 研究者的中位 P(灾难) 约 5-10%','历史类比：核武器']},
+        weakness:{en:['Speculation about systems that don\'t yet exist','Policy could constrain even without "doom"','Concrete failure modes still abstract'], zh:['关于尚未存在的系统的推测','即便不"灾难"，政策也可能约束','具体失败模式仍较抽象']},
+        confidence:55 },
+    b:{ side:{en:'No, hype without basis', zh:'否，缺乏依据的炒作'},
+        pos:{en:'Mundane AI harms (bias, displacement, surveillance) are real and present. Existential framing distracts from these.', zh:'AI 的世俗危害（偏差、就业冲击、监控）真实且当下。存在性叙事分散了对这些的注意力。'},
+        evidence:{en:['No actual existential incidents','Capabilities still narrow vs claimed','Most "doom" arguments are non-falsifiable','Distracts from accountability'], zh:['尚无真实的存在性事件','能力相对宣称仍狭窄','多数"灾难"论证不可证伪','分散了对问责的注意力']},
+        weakness:{en:['"Hasn\'t happened yet" weak for tail risks','Pace of capability surprise has been high','Survey of researchers includes nontrivial tail concern'], zh:['"尚未发生"对尾部风险论证较弱','能力突进的速度一直很高','研究者调查中尾部担忧并非微不足道']},
+        confidence:45 },
+    resolution:{en:'Both sides agree: (a) AI is causing real near-term harm, (b) capabilities are advancing fast, (c) safety research is underfunded. The genuine disagreement is about the probability of catastrophic vs merely-bad outcomes.', zh:'双方同意：(a) AI 正在造成真实的近期危害，(b) 能力快速增长，(c) 安全研究资金不足。真正的分歧在于灾难性后果与"仅仅不好"后果的概率比例。'} },
+];
+
+/* ════════════════════════ I18N ════════════════════════ */
+function isZh(){ return document.body.classList.contains('zh'); }
+function applyLang(lang){
+  document.body.classList.toggle('zh', lang==='zh');
+  localStorage.setItem('te-lang', lang);
+  document.documentElement.lang = lang==='zh' ? 'zh-CN' : 'en';
+  document.getElementById('lang-btn').textContent = lang==='zh' ? 'EN' : '中文';
+  // Inject bilingual content from data-en/data-zh attributes
+  document.querySelectorAll('[data-en], [data-zh]').forEach(el=>{
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
+    const txt = lang==='zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en');
+    if (txt != null) el.innerHTML = txt;
+  });
+  document.querySelectorAll('input[data-en-placeholder]').forEach(el=>{
+    el.placeholder = lang==='zh' ? el.dataset.zhPlaceholder : el.dataset.enPlaceholder;
+  });
+  // Re-render dynamic modules
+  renderParsePresets(); renderEvGraph(curEv); renderCredTable(); renderBayes(); renderConflictList(); renderConflictDetail(curConflict);
+}
+document.getElementById('lang-btn').onclick=()=>applyLang(isZh()?'en':'zh');
+
+/* ════════════════════════ MODULE 1 — CLAIM PARSER ════════════════════════ */
+function renderParsePresets(){
+  const lang = isZh()?'zh':'en';
+  document.getElementById('parse-presets').innerHTML = PARSE_PRESETS.map((p,i)=>
+    `<button class="parse-chip" data-i="${i}">${p[lang]}</button>`).join('');
+  document.querySelectorAll('.parse-chip').forEach(b=>b.onclick=()=>{
+    document.getElementById('parse-input').value = PARSE_PRESETS[+b.dataset.i][lang];
+    runParse(+b.dataset.i);
+  });
+}
+function runParse(presetIdx){
+  const lang = isZh()?'zh':'en';
+  const q = document.getElementById('parse-input').value.trim();
+  let preset;
+  if (typeof presetIdx === 'number') preset = PARSE_PRESETS[presetIdx];
+  else preset = PARSE_PRESETS.find(p=>p.en.toLowerCase()===q.toLowerCase() || p.zh===q);
+  if (!preset) preset = generateParse(q, lang);
+  document.getElementById('parse-statement').textContent = `"${q || preset[lang]}"`;
+  const verdictTxt = {true:lang==='zh'?'真':'TRUE', false:lang==='zh'?'伪':'FALSE', maybe:lang==='zh'?'存疑':'UNCERTAIN'};
+  document.getElementById('parse-atoms').innerHTML = preset.atoms.map((a,i)=>`
+    <div class="atomic">
+      <div class="num">A${i+1}</div>
+      <div class="text">${a[lang]}${a.why?`<div style="font-family:var(--sans);font-size:.82rem;color:var(--paper-faint);margin-top:6px;font-style:italic;">${a.why[lang]}</div>`:''}</div>
+      <div class="verdict ${a.verdict}">${verdictTxt[a.verdict]}</div>
+    </div>
+  `).join('');
+  document.getElementById('parse-meta').innerHTML = preset.meta[lang];
+}
+function generateParse(q, lang){
+  return {
+    atoms: [
+      {en:'A definitional component (what counts as the terms)', zh:'一个定义性成分（术语指代什么）', verdict:'maybe'},
+      {en:'A factual component (whether the asserted facts hold)', zh:'一个事实性成分（所断言的事实是否成立）', verdict:'maybe'},
+      {en:'A causal or evaluative component (the inferential leap)', zh:'一个因果或评价性成分（推理的跳跃）', verdict:'maybe'},
+    ],
+    meta: lang==='zh'
+      ? `<b>3 个原子论断（默认分解）</b>。粘贴一个具体表述以获得真实分析。`
+      : `<b>3 atomic claims (default decomposition)</b>. Paste a specific statement for a real analysis.`
+  };
+}
+document.getElementById('parse-run').onclick = ()=>runParse();
+document.getElementById('parse-input').addEventListener('keydown', e=>{ if(e.key==='Enter') runParse(); });
+
+/* ════════════════════════ MODULE 2 — EVIDENCE GRAPH ════════════════════════ */
+let curEv = 'claim';
+function renderEvGraph(activeId){
+  curEv = activeId;
+  const lang = isZh()?'zh':'en';
+  const svg = document.getElementById('ev-svg');
+  const all = [EV_GRAPH.center, ...EV_GRAPH.nodes];
+  let html = '';
+  // Edges from center to each node
+  EV_GRAPH.nodes.forEach(n=>{
+    const isActive = n.id===activeId || activeId==='claim';
+    const color = n.sign==='+' ? '#74c89c' : '#e07578';
+    html += `<line x1="${EV_GRAPH.center.x}" y1="${EV_GRAPH.center.y}" x2="${n.x}" y2="${n.y}"
+      stroke="${color}" stroke-width="${isActive?2.5:1}" opacity="${isActive?.85:.5}"
+      stroke-dasharray="${n.sign==='-'?'4 3':'none'}"/>`;
+    // Sign label on edge
+    const mx = (EV_GRAPH.center.x + n.x) / 2, my = (EV_GRAPH.center.y + n.y) / 2;
+    html += `<text x="${mx}" y="${my}" fill="${color}" font-family="JetBrains Mono" font-size="14" font-weight="600" text-anchor="middle">${n.sign}</text>`;
+  });
+  // Center node
+  html += `<g class="ev-node" data-id="claim" style="cursor:pointer;">
+    <circle cx="${EV_GRAPH.center.x}" cy="${EV_GRAPH.center.y}" r="56" fill="${activeId==='claim'?'#1f2228':'#16181c'}" stroke="#e3b04b" stroke-width="2.5"/>
+    <text x="${EV_GRAPH.center.x}" y="${EV_GRAPH.center.y - 8}" text-anchor="middle" fill="#e3b04b" font-family="JetBrains Mono" font-size="10" letter-spacing="2">CLAIM</text>
+    <text x="${EV_GRAPH.center.x}" y="${EV_GRAPH.center.y + 10}" text-anchor="middle" fill="#eaddc7" font-family="Crimson Pro" font-style="italic" font-size="12">${lang==='zh'?'地中海饮食':'Med diet'}</text>
+    <text x="${EV_GRAPH.center.x}" y="${EV_GRAPH.center.y + 24}" text-anchor="middle" fill="#eaddc7" font-family="Crimson Pro" font-style="italic" font-size="12">${lang==='zh'?'降低死亡率':'reduces mortality'}</text>
+  </g>`;
+  // Outer nodes
+  EV_GRAPH.nodes.forEach(n=>{
+    const isActive = n.id===activeId;
+    const r = isActive ? 28 : 22;
+    const ringColor = n.sign==='+' ? '#74c89c' : '#e07578';
+    const fill = isActive ? ringColor : '#16181c';
+    html += `<g class="ev-node" data-id="${n.id}" style="cursor:pointer;">
+      <circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${fill}" stroke="${ringColor}" stroke-width="${isActive?2.5:1.5}"/>
+      <text x="${n.x}" y="${n.y + r + 16}" text-anchor="middle" fill="#eaddc7" font-family="IBM Plex Sans" font-size="11" font-weight="${isActive?600:400}" pointer-events="none">${n.name[lang]}</text>
+      <text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="${isActive?'#0d0e10':'#eaddc7'}" font-family="JetBrains Mono" font-size="10" font-weight="600" pointer-events="none">${n.type==='study'?'§':'⌂'}</text>
+    </g>`;
+  });
+  svg.innerHTML = html;
+  svg.querySelectorAll('.ev-node').forEach(g=>g.onclick=()=>renderEvGraph(g.dataset.id));
+  // Info panel
+  const node = activeId==='claim' ? EV_GRAPH.center : EV_GRAPH.nodes.find(n=>n.id===activeId);
+  const layerName = node.type==='claim' ? (lang==='zh'?'论断':'CLAIM')
+    : node.type==='study' ? (lang==='zh'?'研究 · '+(node.sign==='+'?'支持':'反驳'):'STUDY · '+(node.sign==='+'?'SUPPORTS':'REFUTES'))
+    : (lang==='zh'?'机构来源':'INSTITUTIONAL SOURCE');
+  document.getElementById('ev-info').innerHTML = `
+    <div class="layer">${layerName}</div>
+    <div class="name">${node.name[lang]}</div>
+    <p>${node.desc[lang]}</p>
+    <div class="row">
+      ${node.facts.map(f=>`<div class="ev-fact"><div class="k">${lang==='zh'?f.kZh:f.k}</div><div class="v">${f.v}</div></div>`).join('')}
+    </div>
+    ${node.cite ? `<div class="ev-cite">— ${node.cite[lang]}</div>` : ''}
+    ${activeId==='claim' ? `<div class="links"><strong>${lang==='zh'?'共有':'Total'}</strong> ${EV_GRAPH.nodes.filter(n=>n.sign==='+').length} ${lang==='zh'?'支持证据':'supporting'} · ${EV_GRAPH.nodes.filter(n=>n.sign==='-').length} ${lang==='zh'?'反驳/限制':'refuting/limiting'}</div>` : ''}
+  `;
+}
+
+/* ════════════════════════ MODULE 3 — CREDIBILITY ════════════════════════ */
+function renderCredTable(){
+  const lang = isZh()?'zh':'en';
+  const head = `<div class="cred-row head">
+    <div data-en="Source" data-zh="来源">${lang==='zh'?'来源':'Source'}</div>
+    <div data-en="Accuracy" data-zh="准确性">${lang==='zh'?'准确性':'Accuracy'}</div>
+    <div data-en="Bias" data-zh="偏差">${lang==='zh'?'偏差':'Bias'}</div>
+    <div data-en="Consistency" data-zh="一致性">${lang==='zh'?'一致性':'Consistency'}</div>
+    <div data-en="Score" data-zh="得分" style="text-align:right;">${lang==='zh'?'得分':'Score'}</div>
+  </div>`;
+  const rows = CRED_SOURCES.map(s=>{
+    const composite = Math.round((s.acc + (100 - s.bias) + s.cons) / 3);
+    const cls = composite >= 70 ? 'hi' : composite >= 50 ? 'md' : 'lo';
+    return `<div class="cred-row">
+      <div class="source">${s.name}<small>${s.tag[lang]}</small></div>
+      <div><div class="meter acc"><div style="width:${s.acc}%;"></div></div></div>
+      <div><div class="meter bias"><div style="width:${s.bias}%;"></div></div></div>
+      <div><div class="meter cons"><div style="width:${s.cons}%;"></div></div></div>
+      <div class="score ${cls}">${composite}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('cred-table').innerHTML = head + rows;
+}
+
+/* ════════════════════════ MODULE 4 — BAYES ════════════════════════ */
+let bayesEvidence = JSON.parse(JSON.stringify(BAYES_DEFAULT.evidence));
+function renderBayes(){
+  const lang = isZh()?'zh':'en';
+  document.getElementById('bayes-claim').innerHTML = `"${BAYES_DEFAULT.claim[lang]}"`;
+  document.getElementById('bayes-ev-list').innerHTML = bayesEvidence.map((e,i)=>`
+    <div class="bayes-ev-row">
+      <div>${e[lang]}</div>
+      <input type="range" data-i="${i}" min="0.05" max="10" step="0.05" value="${e.lr}">
+      <div class="lr">LR ${e.lr.toFixed(2)}</div>
+    </div>
+  `).join('');
+  document.querySelectorAll('.bayes-ev-row input').forEach(inp=>{
+    inp.oninput = e=>{ bayesEvidence[+e.target.dataset.i].lr = parseFloat(e.target.value); computeBayes(); };
+  });
+  computeBayes();
+}
+function computeBayes(){
+  const lang = isZh()?'zh':'en';
+  const prior = parseFloat(document.getElementById('prior').value) / 100;
+  document.getElementById('prior-val').textContent = (prior*100).toFixed(0) + '%';
+  // Convert prior to odds
+  let odds = prior / (1 - prior);
+  bayesEvidence.forEach(e=>{ odds *= e.lr; });
+  const post = odds / (1 + odds);
+  const pct = (post*100).toFixed(1);
+  document.getElementById('post').textContent = pct + '%';
+  document.getElementById('meter-fill').style.width = pct + '%';
+  document.getElementById('meter-marker').style.left = pct + '%';
+  let verdict;
+  if (post > .85) verdict = lang==='zh' ? '强烈支持' : 'Strongly supported';
+  else if (post > .65) verdict = lang==='zh' ? '倾向支持' : 'Likely true';
+  else if (post > .35) verdict = lang==='zh' ? '存疑' : 'Genuinely uncertain';
+  else if (post > .15) verdict = lang==='zh' ? '倾向反驳' : 'Likely false';
+  else verdict = lang==='zh' ? '强烈反驳' : 'Strongly refuted';
+  document.getElementById('verdict').textContent = verdict;
+  document.getElementById('post').style.color = post > .65 ? 'var(--true)' : post < .35 ? 'var(--false)' : 'var(--maybe)';
+  document.getElementById('odds-display').textContent =
+    `${(prior/(1-prior)).toFixed(2)} × ${bayesEvidence.map(e=>e.lr.toFixed(2)).join(' × ')} = ${odds.toFixed(2)}`;
+}
+document.getElementById('prior').oninput = computeBayes;
+
+/* ════════════════════════ MODULE 5 — CONFLICT ════════════════════════ */
+let curConflict = 'climate-policy';
+function renderConflictList(){
+  const lang = isZh()?'zh':'en';
+  document.getElementById('conflict-list').innerHTML = CONFLICTS.map(c=>`
+    <div class="conflict-item ${c.id===curConflict?'active':''}" data-id="${c.id}">
+      <div class="topic">${c.topic[lang]}</div>
+      <div class="field">${c.field[lang]}</div>
+    </div>
+  `).join('');
+  document.querySelectorAll('.conflict-item').forEach(el=>el.onclick=()=>{
+    curConflict = el.dataset.id; renderConflictList(); renderConflictDetail(curConflict);
+  });
+}
+function renderConflictDetail(id){
+  const lang = isZh()?'zh':'en';
+  const c = CONFLICTS.find(x=>x.id===id);
+  const sideHtml = (s, cls) => `
+    <div class="conflict-claim ${cls}">
+      <div class="side">${cls==='a'?'A':'B'} · ${s.side[lang]}</div>
+      <div class="pos">"${s.pos[lang]}"</div>
+      <h6>${lang==='zh'?'主要证据':'Key evidence'}</h6>
+      <ul>${(lang==='zh'?s.evidence.zh:s.evidence.en).map(x=>`<li>${x}</li>`).join('')}</ul>
+      <h6>${lang==='zh'?'已知薄弱处':'Known weaknesses'}</h6>
+      <ul>${(lang==='zh'?s.weakness.zh:s.weakness.en).map(x=>`<li>${x}</li>`).join('')}</ul>
+      <div class="conflict-confidence">
+        <span>${lang==='zh'?'当前专家信心':'Expert confidence'}</span>
+        <span><b>${s.confidence}%</b></span>
+      </div>
+    </div>
+  `;
+  document.getElementById('conflict-detail').innerHTML = `
+    <div class="conflict-q">${c.q[lang]}</div>
+    <div class="conflict-context">${c.context[lang]}</div>
+    <div class="conflict-cols">
+      ${sideHtml(c.a,'a')}
+      ${sideHtml(c.b,'b')}
+    </div>
+    <div class="conflict-resolution">
+      <h5>${lang==='zh'?'当前最佳综合':'Best current synthesis'}</h5>
+      <p>${c.resolution[lang]}</p>
+    </div>
+  `;
+}
+
+/* ════════════════════════ INIT ════════════════════════ */
+applyLang(localStorage.getItem('te-lang') || 'en');
+document.getElementById('parse-input').value = PARSE_PRESETS[0].en;
+runParse(0);
+renderEvGraph('claim');
+// Bayes already rendered via applyLang → renderBayes
+
+/* ════════════════════════ FADE-UP ════════════════════════ */
+const io = new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting && e.target.classList.add('in')), {threshold:.12});
+document.querySelectorAll('.section-head, .parse-stage, .ev-stage, .cred-stage, .bayes-stage, .conflict-stage').forEach(el=>{
+  el.classList.add('fadeup'); io.observe(el);
+});
+</script>
+</body>
+</html>
